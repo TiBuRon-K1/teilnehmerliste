@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="de">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teilnehmerliste</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <style>
+    body {
+      background: #f6f7fb;
+    }
+
+    .card {
+      border: 0;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, .06);
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .table thead th {
+      background: #f2f2f2;
+      font-weight: 600;
+    }
+
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: .5rem;
+    }
+
+    .actions .btn {
+      width: 110px;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+
+<body>
+
+  <nav class="navbar bg-white border-bottom">
+    <div class="container-fluid px-4">
+      <span class="navbar-brand fw-semibold">Teilnehmerliste</span>
+      <span class="text-secondary small">FastAPI + Bootstrap</span>
+    </div>
+  </nav>
+
+  <div class="container-fluid py-4 px-4">
+    <div class="row g-3">
+
+      <!-- TABELLE -->
+      <div class="col-lg-8">
+        <div class="card">
+          <div class="card-body">
+
+            <div class="d-flex gap-2 mb-3">
+              <input id="searchInput"
+                     class="form-control"
+                     placeholder="Suche (z.B. Bremen, Müller, 28195)">
+
+              <button id="searchBtn" class="btn btn-primary">
+                Suchen
+              </button>
+
+              <button id="resetBtn" class="btn btn-outline-secondary">
+                Zurücksetzen
+              </button>
+
+              <button id="exportBtn" class="btn btn-outline-success">
+                Export CSV
+              </button>
+            </div>
+
+            <table class="table table-bordered table-hover table-sm align-middle">
+              <thead>
+                <tr>
+                  <th class="mono">N&K-ID</th>
+                  <th>Anrede</th>
+                  <th>Vorname</th>
+                  <th>Nachname</th>
+                  <th>Straße</th>
+                  <th>Hausnummer</th>
+                  <th>PLZ</th>
+                  <th>Ort</th>
+                  <th class="text-end">Aktionen</th>
+                </tr>
+              </thead>
+
+              <tbody id="tableBody"></tbody>
+            </table>
+
+            <div id="emptyHint" class="text-secondary small d-none">
+              Keine Teilnehmer gefunden
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- FORMULAR -->
+      <div class="col-lg-4">
+        <div class="card mb-3">
+          <div class="card-body">
+
+            <h5 class="mb-3">Neuen Teilnehmer anlegen</h5>
+
+            <form id="teilnehmerForm" class="row g-2">
+
+              <div class="col-md-4">
+                <label class="form-label">N&K-ID</label>
+                <input id="nk_id" class="form-control mono" type="number">
+                <div class="form-text">Für Update/Löschen erforderlich</div>
+              </div>
+
+              <div class="col-md-8">
+                <label class="form-label">Anrede</label>
+                <select id="anrede" class="form-select">
+                  <option>Herr</option>
+                  <option>Frau</option>
+                  <option>Divers</option>
+                </select>
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label">Vorname</label>
+                <input id="vorname" class="form-control">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label">Nachname</label>
+                <input id="nachname" class="form-control">
+              </div>
+
+              <div class="col-md-8">
+                <label class="form-label">Straße</label>
+                <input id="strasse" class="form-control">
+              </div>
+
+              <div class="col-md-4">
+                <label class="form-label">Hausnummer</label>
+                <input id="hausnummer" class="form-control">
+              </div>
+
+              <div class="col-md-5">
+                <label class="form-label">PLZ</label>
+                <input id="plz" class="form-control">
+              </div>
+
+              <div class="col-md-7">
+                <label class="form-label">Ort</label>
+                <input id="ort" class="form-control">
+              </div>
+
+              <div class="col-12 d-flex gap-2 mt-2">
+                <button id="createBtn" type="button" class="btn btn-success flex-fill">
+                  Anlegen (POST)
+                </button>
+
+                <button id="updateBtn" type="button" class="btn btn-warning flex-fill">
+                  Aktualisieren (PUT)
+                </button>
+              </div>
+
+              <div class="col-12 d-flex gap-2">
+                <button id="loadBtn" type="button" class="btn btn-outline-primary flex-fill">
+                  Laden (GET nach ID)
+                </button>
+
+                <button id="clearBtn" type="button" class="btn btn-outline-secondary flex-fill">
+                  Formular leeren
+                </button>
+              </div>
+
+            </form>
+
+            <div id="errorBox" class="alert alert-danger mt-3 d-none"></div>
+            <div id="successBox" class="alert alert-success mt-3 d-none"></div>
+
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-body">
+            <h6>Tipps</h6>
+            <ul class="small text-secondary mb-0">
+              <li>Suche nutzt GET /teilnehmer?query=...</li>
+              <li>Update nutzt PUT /teilnehmer/{nk_id}</li>
+              <li>Löschen nutzt DELETE /teilnehmer/{nk_id}</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const el = id => document.getElementById(id);
+
+    const tableBody = el("tableBody");
+    const emptyHint = el("emptyHint");
+    const errorBox = el("errorBox");
+    const successBox = el("successBox");
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.classList.remove("d-none");
+      successBox.classList.add("d-none");
+    }
+
+    function showSuccess(msg) {
+      successBox.textContent = msg;
+      successBox.classList.remove("d-none");
+      errorBox.classList.add("d-none");
+    }
+
+    function clearMessages() {
+      errorBox.classList.add("d-none");
+      successBox.classList.add("d-none");
+    }
+
+    function getFormData() {
+      return {
+        nk_id: Number(el("nk_id").value),
+        anrede: el("anrede").value,
+        vorname: el("vorname").value.trim(),
+        nachname: el("nachname").value.trim(),
+        strasse: el("strasse").value.trim(),
+        hausnummer: el("hausnummer").value.trim(),
+        plz: el("plz").value.trim(),
+        ort: el("ort").value.trim()
+      };
+    }
+
+    function setFormData(t) {
+      el("nk_id").value = t.nk_id ?? "";
+      el("anrede").value = t.anrede ?? "";
+      el("vorname").value = t.vorname ?? "";
+      el("nachname").value = t.nachname ?? "";
+      el("strasse").value = t.strasse ?? "";
+      el("hausnummer").value = t.hausnummer ?? "";
+      el("plz").value = t.plz ?? "";
+      el("ort").value = t.ort ?? "";
+    }
+
+    function clearForm() {
+      el("teilnehmerForm").reset();
+      el("nk_id").value = "";
+    }
+
+    function rowHtml(t) {
+      return `
+        <tr>
+          <td class="mono">${t.nk_id}</td>
+          <td>${t.anrede}</td>
+          <td>${t.vorname}</td>
+          <td>${t.nachname}</td>
+          <td>${t.strasse}</td>
+          <td>${t.hausnummer}</td>
+          <td>${t.plz}</td>
+          <td>${t.ort}</td>
+          <td class="text-end">
+            <div class="actions">
+              <button class="btn btn-sm btn-outline-primary"
+                      data-action="edit"
+                      data-id="${t.nk_id}">
+                Bearbeiten
+              </button>
+
+              <button class="btn btn-sm btn-outline-danger"
+                      data-action="delete"
+                      data-id="${t.nk_id}">
+                Löschen
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }
+
+    async function fetchJson(url, options = {}) {
+      const r = await fetch(url, options);
+      let data = null;
+
+      try {
+        data = await r.json();
+      } catch {
+        data = null;
+      }
+
+      if (!r.ok) {
+        throw new Error(data?.detail || `Fehler: ${r.status}`);
+      }
+
+      return data;
+    }
+
+    async function renderList(query = "") {
+      clearMessages();
+
+      const url = query
+        ? `/teilnehmer?query=${encodeURIComponent(query)}`
+        : "/teilnehmer";
+
+      const data = await fetchJson(url);
+
+      if (!data || data.length === 0) {
+        tableBody.innerHTML = "";
+        emptyHint.classList.remove("d-none");
+        return;
+      }
+
+      emptyHint.classList.add("d-none");
+      tableBody.innerHTML = data.map(rowHtml).join("");
+    }
+
+    tableBody.addEventListener("click", async e => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+
+      const id = btn.dataset.id;
+
+      if (btn.dataset.action === "edit") {
+        try {
+          clearMessages();
+          const t = await fetchJson("/teilnehmer/" + id);
+          setFormData(t);
+          showSuccess("Daten geladen – jetzt bearbeiten und PUT drücken");
+        } catch (e) {
+          showError(e.message);
+        }
+      }
+
+      if (btn.dataset.action === "delete") {
+        if (!confirm("Teilnehmer löschen?")) return;
+
+        try {
+          clearMessages();
+          await fetchJson("/teilnehmer/" + id, { method: "DELETE" });
+          showSuccess("Teilnehmer gelöscht");
+          await renderList(el("searchInput").value.trim());
+        } catch (e) {
+          showError(e.message);
+        }
+      }
+    });
+
+    el("searchBtn").addEventListener("click", async () => {
+      try {
+        await renderList(el("searchInput").value.trim());
+      } catch (e) {
+        showError(e.message);
+      }
+    });
+
+    el("resetBtn").addEventListener("click", async () => {
+      el("searchInput").value = "";
+      try {
+        await renderList();
+      } catch (e) {
+        showError(e.message);
+      }
+    });
+
+    el("exportBtn").addEventListener("click", () => {
+      const q = el("searchInput").value.trim();
+
+      const url = q
+        ? `/teilnehmer/export/csv?query=${encodeURIComponent(q)}`
+        : "/teilnehmer/export/csv";
+
+      window.location.href = url;
+    });
+
+    el("createBtn").addEventListener("click", async () => {
+      try {
+        clearMessages();
+        const data = getFormData();
+        await fetchJson("/teilnehmer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+        showSuccess("Teilnehmer angelegt");
+        await renderList(el("searchInput").value.trim());
+      } catch (e) {
+        showError(e.message);
+      }
+    });
+
+    el("updateBtn").addEventListener("click", async () => {
+      try {
+        clearMessages();
+        const data = getFormData();
+
+        if (!data.nk_id) {
+          showError("N&K-ID ist erforderlich");
+          return;
+        }
+
+        await fetchJson("/teilnehmer/" + data.nk_id, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+
+        showSuccess("Teilnehmer aktualisiert");
+        await renderList(el("searchInput").value.trim());
+      } catch (e) {
+        showError(e.message);
+      }
+    });
+
+    el("loadBtn").addEventListener("click", async () => {
+      try {
+        clearMessages();
+        const id = Number(el("nk_id").value);
+
+        if (!id) {
+          showError("Bitte N&K-ID eingeben");
+          return;
+        }
+
+        const t = await fetchJson("/teilnehmer/" + id);
+        setFormData(t);
+        showSuccess("Teilnehmer geladen");
+      } catch (e) {
+        showError(e.message);
+      }
+    });
+
+    el("clearBtn").addEventListener("click", () => {
+      clearMessages();
+      clearForm();
+    });
+
+    el("searchInput").addEventListener("keydown", async (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        try {
+          await renderList(el("searchInput").value.trim());
+        } catch (e) {
+          showError(e.message);
+        }
+      }
+    });
+
+    renderList().catch(e => showError(e.message));
+  </script>
+
+</body>
+</html>
