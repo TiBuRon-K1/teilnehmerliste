@@ -22,7 +22,6 @@ app.mount("/static", StaticFiles(directory="app/static"), name="static")
 def root():
     return RedirectResponse(url="/static/index.html")
 
-# создаём таблицы (если их нет)
 models.Base.metadata.create_all(bind=engine)
 
 
